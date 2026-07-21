@@ -48,3 +48,41 @@
 ```bash
 git clone https://github.com/Kitidrug/FM_Bot.git
 cd FM_Bot
+
+## 💰 Поддержать проект
+
+Если вам нравится бот и вы хотите поддержать его развитие, вы можете сделать пожертвование на Boosty:
+
+<div align="center">
+
+[![Boosty](https://img.shields.io/badge/Boosty-Поддержать-FF6B00?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/kitidrug)
+
+---
+
+### 🎁 Что вы получите?
+Благодарность в README
+Ваше имя в списке спонсоров
+Приоритетная поддержка и новые функции
+Ранний доступ к бета-версиям
+
+</div>
+
+### 💳 Способы поддержки:
+
+<div align="center">
+
+| Способ | Ссылка |
+|--------|--------|
+| 🇷🇺 Boosty | [boosty.to/kitidrug](https://boosty.to/kitidrug) |
+
+</div>
+
+---
+
+## 💬 Связь со мной
+
+<div align="center">
+
+[![Boosty](https://img.shields.io/badge/Boosty-Поддержать-FF6B00?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/kitidrug)
+
+</div>
