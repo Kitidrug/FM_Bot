@@ -80,6 +80,7 @@
 [![Boosty](https://img.shields.io/badge/Boosty-Поддержать-FF6B00?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/kitidrug)
 
 </div>
+
 ## 📦 Установка
 ### 1. Клонируйте репозиторий
 ```bash
