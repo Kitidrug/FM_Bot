@@ -43,14 +43,8 @@
 | `!help` | Справка | `!help` |
 | `!info` | Информация о боте | `!info` |
 ---
-## 📦 Установка
-### 1. Клонируйте репозиторий
-```bash
-git clone https://github.com/Kitidrug/FM_Bot.git
-cd FM_Bot
 
 ## 💰 Поддержать проект
-
 Если вам нравится бот и вы хотите поддержать его развитие, вы можете сделать пожертвование на Boosty:
 
 <div align="center">
@@ -86,3 +80,8 @@ cd FM_Bot
 [![Boosty](https://img.shields.io/badge/Boosty-Поддержать-FF6B00?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/kitidrug)
 
 </div>
+## 📦 Установка
+### 1. Клонируйте репозиторий
+```bash
+git clone https://github.com/Kitidrug/FM_Bot.git
+cd FM_Bot
