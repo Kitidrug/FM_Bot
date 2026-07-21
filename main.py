@@ -4,14 +4,45 @@ from discord import app_commands
 import yt_dlp
 import asyncio
 import os
+import json
 from dotenv import load_dotenv
 
-# ===== НАСТРОЙКИ =====
-TOKEN = os.getenv("DISCORD_TOKEN")
+
 load_dotenv()
+
+
+TOKEN = os.getenv("DISCORD_TOKEN")
+
 if not TOKEN:
-    raise ValueError("Токен не найден! Убедитесь, что файл .env содержит DISCORD_TOKEN")
-# Используем ключи с маленькой буквы для удобства
+    raise ValueError("❌ Токен не найден! Проверьте файл .env")
+
+
+SETTINGS_FILE = "settings.json"
+
+
+
+def load_volume_settings():
+    """Загружает настройки громкости из файла"""
+    if os.path.exists(SETTINGS_FILE):
+        try:
+            with open(SETTINGS_FILE, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except:
+            return {}
+    return {}
+
+
+def save_volume_settings(settings):
+    """Сохраняет настройки громкости в файл"""
+    try:
+        with open(SETTINGS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(settings, f, indent=4, ensure_ascii=False)
+        return True
+    except:
+        return False
+
+
+
 RADIO_STATIONS = {
     'шансон': {
         'url': 'http://chanson.hostingradio.ru:8041/chanson256.mp3',
@@ -32,12 +63,21 @@ RADIO_STATIONS = {
 
 current_station = 'шансон'
 
+
+volume_settings = load_volume_settings()
+
+
+if current_station not in volume_settings:
+    volume_settings[current_station] = 50
+
+
 intents = discord.Intents.default()
 intents.message_content = True
-bot = commands.Bot(command_prefix="/", intents=intents)
+intents.voice_states = True
+bot = commands.Bot(command_prefix="!", intents=intents)
 bot.remove_command('help')
 
-# ===== НАСТРОЙКИ YT-DLP =====
+
 ytdl_format_options = {
     'format': 'bestaudio/best',
     'extractaudio': True,
@@ -67,7 +107,8 @@ ffmpeg_options = {
 
 ytdl = yt_dlp.YoutubeDL(ytdl_format_options)
 
-# ===== КЛАСС YTDLSource =====
+
+
 class YTDLSource(discord.PCMVolumeTransformer):
     def __init__(self, source, *, data, volume=0.5):
         super().__init__(source, volume)
@@ -85,7 +126,21 @@ class YTDLSource(discord.PCMVolumeTransformer):
         return cls(discord.FFmpegPCMAudio(filename, **ffmpeg_options), data=data)
 
 
-# ===== СЛЭШ-КОМАНДЫ =====
+
+def get_station_volume(station_key):
+    """Возвращает громкость для станции (от 0 до 1)"""
+    if station_key in volume_settings:
+        return volume_settings[station_key] / 100
+    return 0.5  # По умолчанию 50%
+
+
+def set_station_volume(station_key, volume_percent):
+    """Устанавливает громкость для станции"""
+    volume_settings[station_key] = max(0, min(100, volume_percent))
+    save_volume_settings(volume_settings)
+
+
+
 class RadioCommands(app_commands.Group):
     """Группа команд для управления радио"""
 
@@ -130,8 +185,15 @@ class RadioCommands(app_commands.Group):
 
         try:
             player = await YTDLSource.from_url(url, loop=bot.loop, stream=True)
+
+
+            volume = get_station_volume(current_station)
+            player.volume = volume
+
             interaction.guild.voice_client.play(player)
-            await interaction.followup.send(f"🎵 Сейчас играет: **{name}**")
+
+            volume_percent = int(volume * 100)
+            await interaction.followup.send(f"🎵 Сейчас играет: **{name}** (🔊 {volume_percent}%)")
         except Exception as e:
             await interaction.followup.send(f"❌ Ошибка: {str(e)}")
 
@@ -144,10 +206,12 @@ class RadioCommands(app_commands.Group):
         else:
             await interaction.response.send_message("❌ Ничего не играет")
 
-    @app_commands.command(name="volume", description="Изменить громкость")
+    @app_commands.command(name="volume", description="Изменить громкость для текущей станции")
     @app_commands.describe(level="Уровень громкости от 0 до 100")
     async def volume(self, interaction: discord.Interaction, level: int):
-        """Изменить громкость"""
+        """Изменить громкость для текущей станции (сохраняется)"""
+        global current_station
+
         if not interaction.guild.voice_client:
             await interaction.response.send_message("❌ Бот не в голосовом канале")
             return
@@ -156,11 +220,15 @@ class RadioCommands(app_commands.Group):
             await interaction.response.send_message("❌ Уровень должен быть от 0 до 100")
             return
 
+
+        set_station_volume(current_station, level)
+
+
         if interaction.guild.voice_client.source:
             interaction.guild.voice_client.source.volume = level / 100
-            await interaction.response.send_message(f"🔊 Громкость установлена на {level}%")
-        else:
-            await interaction.response.send_message("❌ Ничего не играет")
+
+        await interaction.response.send_message(
+            f"🔊 Громкость для **{RADIO_STATIONS[current_station]['name']}** установлена на {level}% (сохранено)")
 
     @app_commands.command(name="info", description="Информация о текущей станции")
     async def info(self, interaction: discord.Interaction):
@@ -170,6 +238,8 @@ class RadioCommands(app_commands.Group):
             return
 
         station_data = RADIO_STATIONS[current_station]
+        volume_percent = int(get_station_volume(current_station) * 100)
+
         embed = discord.Embed(
             title="🎵 Текущая радиостанция",
             color=discord.Color.green()
@@ -181,13 +251,14 @@ class RadioCommands(app_commands.Group):
             value="▶️ Играет" if interaction.guild.voice_client and interaction.guild.voice_client.is_playing() else "⏹️ Остановлено",
             inline=True
         )
+        embed.add_field(name="🔊 Громкость", value=f"{volume_percent}%", inline=True)
         embed.add_field(name="🔗 URL", value=station_data['url'], inline=False)
 
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="stations", description="Список всех радиостанций")
+    @app_commands.command(name="stations", description="Список всех радиостанций с громкостью")
     async def stations(self, interaction: discord.Interaction):
-        """Показать список всех станций"""
+        """Показать список всех станций с их громкостью"""
         embed = discord.Embed(
             title="📻 Доступные радиостанции",
             description="Используйте `/radio play` для выбора",
@@ -196,9 +267,10 @@ class RadioCommands(app_commands.Group):
 
         for key, data in RADIO_STATIONS.items():
             status = " ▶️" if key == current_station else ""
+            volume = int(get_station_volume(key) * 100)
             embed.add_field(
                 name=f"**{data['name']}**{status}",
-                value=f"`{key}` — {data['description']}",
+                value=f"`{key}` — {data['description']}\n🔊 Громкость: {volume}%",
                 inline=False
             )
 
@@ -206,22 +278,83 @@ class RadioCommands(app_commands.Group):
         await interaction.response.send_message(embed=embed)
 
 
-# Добавляем группу команд
+
 bot.tree.add_command(RadioCommands(name="radio"))
 
 
-# ===== СОБЫТИЯ =====
+check_task = None
+
+
+async def check_voice_channel(voice_client):
+    """Проверяет, есть ли кто-то в голосовом канале кроме бота"""
+    if not voice_client or not voice_client.channel:
+        return False
+
+    channel = voice_client.channel
+    members = [m for m in channel.members if not m.bot]
+    return len(members) > 0
+
+
+async def auto_leave_loop():
+    """Фоновый цикл проверки голосовых каналов"""
+    await bot.wait_until_ready()
+    while not bot.is_closed():
+        try:
+            for guild in bot.guilds:
+                voice_client = guild.voice_client
+                if voice_client and voice_client.is_connected():
+                    if not await check_voice_channel(voice_client):
+                        if voice_client.is_playing():
+                            voice_client.stop()
+                        await voice_client.disconnect()
+                        print(f"👋 Автоматически отключился из {voice_client.channel.name} (никого нет)")
+        except Exception as e:
+            print(f"❌ Ошибка в auto_leave_loop: {e}")
+        await asyncio.sleep(10)
+
+
+@bot.event
+async def on_voice_state_update(member, before, after):
+    """Срабатывает при изменении голосового статуса участника"""
+    if member == bot.user:
+        return
+
+    for guild in bot.guilds:
+        voice_client = guild.voice_client
+        if not voice_client or not voice_client.is_connected():
+            continue
+
+        if before.channel == voice_client.channel or after.channel == voice_client.channel:
+            await asyncio.sleep(2)
+            if not await check_voice_channel(voice_client):
+                if voice_client.is_playing():
+                    voice_client.stop()
+                await voice_client.disconnect()
+                print(f"👋 Отключился из {voice_client.channel.name} (никого не осталось)")
+                break
+
+
+
 @bot.event
 async def on_ready():
     print(f"✅ Бот {bot.user} запущен и готов!")
+
+    global check_task
+    if check_task is None:
+        check_task = bot.loop.create_task(auto_leave_loop())
+        print("✅ Запущена задача автоматического выхода из каналов")
+
     try:
         synced = await bot.tree.sync()
         print(f"✅ Синхронизировано {len(synced)} слэш-команд")
+        for cmd in synced:
+            print(f"   - /{cmd.name}")
+        print(f"✅ Загружены настройки громкости для {len(volume_settings)} станций")
     except Exception as e:
         print(f"❌ Ошибка синхронизации: {e}")
 
 
-# ===== ОБЫЧНЫЕ КОМАНДЫ =====
+
 
 @bot.command(name="join")
 async def join(ctx):
@@ -243,7 +376,6 @@ async def playradio(ctx, station: str = None):
     """Запуск радио. Использование: !playradio [название станции]"""
     global current_station
 
-    # Если указана станция - проверяем, есть ли она
     if station:
         station_lower = station.lower()
         if station_lower not in RADIO_STATIONS:
@@ -252,28 +384,30 @@ async def playradio(ctx, station: str = None):
             return
         current_station = station_lower
 
-    # Проверяем, существует ли станция
     if current_station not in RADIO_STATIONS:
         await ctx.send("❌ Ошибка: станция не выбрана. Используйте `!stations` для списка")
         return
 
-    # Подключаемся к голосовому каналу
     if not ctx.voice_client:
         await ctx.invoke(join)
 
-    # Останавливаем текущее воспроизведение
     if ctx.voice_client.is_playing():
         ctx.voice_client.stop()
 
-    # Получаем данные текущей станции
     station_data = RADIO_STATIONS[current_station]
     url = station_data['url']
     name = station_data['name']
 
     try:
         player = await YTDLSource.from_url(url, loop=bot.loop, stream=True)
+
+
+        volume = get_station_volume(current_station)
+        player.volume = volume
+
         ctx.voice_client.play(player)
-        await ctx.send(f"🎵 Сейчас играет: **{name}**")
+        volume_percent = int(volume * 100)
+        await ctx.send(f"🎵 Сейчас играет: **{name}** (🔊 {volume_percent}%)")
     except Exception as e:
         await ctx.send(f"❌ Ошибка при воспроизведении: {str(e)}")
 
@@ -290,26 +424,37 @@ async def stop(ctx):
 async def leave(ctx):
     """Отключение бота от канала"""
     if ctx.voice_client:
+        if ctx.voice_client.is_playing():
+            ctx.voice_client.stop()
         await ctx.voice_client.disconnect()
         await ctx.send("👋 Бот отключился")
 
 
 @bot.command(name="volume")
 async def volume(ctx, level: int):
-    """Изменение громкости (0-100)"""
+    """Изменение громкости для текущей станции (сохраняется)"""
+    global current_station
+
     if not ctx.voice_client:
         await ctx.send("❌ Бот не в голосовом канале")
         return
-    if 0 <= level <= 100:
-        ctx.voice_client.source.volume = level / 100
-        await ctx.send(f"🔊 Громкость установлена на {level}%")
-    else:
+
+    if not 0 <= level <= 100:
         await ctx.send("❌ Уровень громкости должен быть от 0 до 100")
+        return
+
+    set_station_volume(current_station, level)
+
+    if ctx.voice_client.source:
+        ctx.voice_client.source.volume = level / 100
+
+    station_name = RADIO_STATIONS[current_station]['name']
+    await ctx.send(f"🔊 Громкость для **{station_name}** установлена на {level}% (сохранено)")
 
 
 @bot.command(name="stations")
 async def list_stations(ctx):
-    """Показать список доступных радиостанций"""
+    """Показать список доступных радиостанций с громкостью"""
     embed = discord.Embed(
         title="📻 Доступные радиостанции",
         description="Используйте `!playradio [название]` для выбора",
@@ -318,9 +463,10 @@ async def list_stations(ctx):
 
     for key, data in RADIO_STATIONS.items():
         status = " ▶️" if key == current_station else ""
+        volume = int(get_station_volume(key) * 100)
         embed.add_field(
             name=f"**{data['name']}**{status}",
-            value=f"`{key}` — {data['description']}",
+            value=f"`{key}` — {data['description']}\n🔊 Громкость: {volume}%",
             inline=False
         )
 
@@ -336,6 +482,8 @@ async def current_station_info(ctx):
         return
 
     station_data = RADIO_STATIONS[current_station]
+    volume_percent = int(get_station_volume(current_station) * 100)
+
     embed = discord.Embed(
         title="🎵 Текущая радиостанция",
         color=discord.Color.green()
@@ -345,6 +493,7 @@ async def current_station_info(ctx):
     embed.add_field(name="🔊 Статус",
                     value="▶️ Играет" if ctx.voice_client and ctx.voice_client.is_playing() else "⏹️ Остановлено",
                     inline=True)
+    embed.add_field(name="🔊 Громкость", value=f"{volume_percent}%", inline=True)
     embed.add_field(name="🔗 URL", value=station_data['url'], inline=False)
     embed.set_footer(text=f"Команда: !playradio {current_station}")
 
@@ -368,9 +517,9 @@ async def help_command(ctx):
         value=(
             "`/radio play` - Включить радио\n"
             "`/radio stop` - Остановить радио\n"
-            "`/radio volume` - Изменить громкость\n"
+            "`/radio volume` - Изменить громкость (сохраняется)\n"
             "`/radio info` - Текущая станция\n"
-            "`/radio stations` - Список станций"
+            "`/radio stations` - Список станций с громкостью"
         ),
         inline=False
     )
@@ -383,15 +532,24 @@ async def help_command(ctx):
             "`!playradio` - Включить текущую станцию\n"
             "`!playradio [название]` - Выбрать станцию\n"
             "`!stop` - Остановить\n"
-            "`!volume [0-100]` - Громкость\n"
+            "`!volume [0-100]` - Громкость (сохраняется)\n"
             "`!stations` - Список станций\n"
             "`!current` - Текущая станция"
         ),
         inline=False
     )
 
-    await ctx.send(embed=embed)
+    embed.add_field(
+        name="💾 **Особенности**",
+        value=(
+            "• Громкость сохраняется **для каждой станции отдельно**\n"
+            "• Настройки хранятся в файле `settings.json`\n"
+            "• При перезапуске бота настройки сохраняются"
+        ),
+        inline=False
+    )
 
+    await ctx.send(embed=embed)
 
 @bot.command(name="info")
 async def info_command(ctx):
@@ -409,13 +567,13 @@ async def info_command(ctx):
     else:
         embed.add_field(name="🎵 Текущая станция", value="Не выбрано", inline=True)
 
-    embed.add_field(name="📝 Версия", value="1.0.0", inline=True)
-    embed.add_field(name="👤 Разработчик", value="Kitidrug", inline=True)
-    embed.set_footer(text="🎶 Приятного прослушивания!")
+    embed.add_field(name="Сохранено настроек", value=len(volume_settings), inline=True)
+    embed.add_field(name="Авто-выход", value="Включён (при пустом канале)", inline=True)
+    embed.add_field(name="Версия", value="1.1.0", inline=True)
+    embed.add_field(name="Разработчик", value="Kitidrug", inline=True)
+    embed.set_footer(text=" Приятного прослушивания!")
 
     await ctx.send(embed=embed)
 
-
-# ===== ЗАПУСК =====
 if __name__ == "__main__":
     bot.run(TOKEN)
