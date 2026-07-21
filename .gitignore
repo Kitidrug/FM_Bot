@@ -1,0 +1,24 @@
+# Виртуальное окружение
+.venv/
+venv/
+env/
+ENV/
+
+# Файлы с секретами
+.env
+*.env
+
+# Кэш Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Папка с проектом PyCharm
+.idea/
+.vscode/
+
+# Логи
+*.log
+
+# FFmpeg (если он в папке проекта, можно исключить)
+ffmpeg/
