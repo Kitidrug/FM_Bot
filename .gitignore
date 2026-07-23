@@ -19,5 +19,10 @@ __pycache__/
 # Настройки бота
 settings.json
 
+<<<<<<< HEAD
 # Логи
 *.log
+=======
+# FFmpeg
+ffmpeg/
+>>>>>>> cc64aa478a9495fbcb29fc57b7851c7c5324fbf7
