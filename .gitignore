@@ -2,9 +2,8 @@
 .venv/
 venv/
 env/
-ENV/
 
-# Файлы с секретами
+# Секреты
 .env
 *.env
 
@@ -13,12 +12,12 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Папка с проектом PyCharm
+# IDE
 .idea/
 .vscode/
 
+# Настройки бота
+settings.json
+
 # Логи
 *.log
-
-# FFmpeg (если он в папке проекта, можно исключить)
-ffmpeg/
